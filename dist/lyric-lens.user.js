@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lyric Lens for Genius
 // @namespace    taq.replay.lyrics
-// @version      3.0.0.202611270203
+// @version      3.0.0.202611301111
 // @description  Genius の歌詞の各行の下に、曲全体の文脈を踏まえた自然な日本語訳を添えます。読み違えやすい語句にだけ短い注を付けます。無料の Gemini API キーで動きます。
 // @author       taq
 // @match        https://genius.com/*
@@ -851,7 +851,6 @@ ${req.user}` : req.user }] }],
   }
   var HEALTH_KEY = "ll3:health";
   var HEALTH_KEEP_MS = 14 * 24 * 60 * 6e4;
-  var HEALTH_FRESH_MS = 7 * 24 * 60 * 6e4;
   var HEALTH_BAD_MS = 30 * 6e4;
   var HEALTH_ALPHA = 0.5;
   async function loadHealth() {
@@ -897,22 +896,8 @@ ${req.user}` : req.user }] }],
     });
   }
   function orderByHealth(ids, stats, now = Date.now()) {
-    const bucket = (h2) => {
-      if (!h2) return 1;
-      const failedSince = h2.bad !== void 0 && (h2.ok === void 0 || h2.bad > h2.ok);
-      if (h2.ok !== void 0 && now - h2.ok < HEALTH_FRESH_MS && !failedSince) return 0;
-      if (failedSince && now - h2.bad < HEALTH_BAD_MS) return 2;
-      return 1;
-    };
-    return ids.map((id, index) => {
-      const h2 = stats[id];
-      return { id, index, tier: modelTier(id), bucket: bucket(h2), ms: Number.isFinite(h2?.ms) ? h2.ms : Infinity };
-    }).sort((a, b) => {
-      if (a.tier !== b.tier) return a.tier - b.tier;
-      if (a.bucket !== b.bucket) return a.bucket - b.bucket;
-      if (a.bucket === 0 && a.ms !== b.ms) return a.ms < b.ms ? -1 : 1;
-      return a.index - b.index;
-    }).map((m) => m.id);
+    const struggling = (h2) => Boolean(h2 && h2.bad !== void 0 && (h2.ok === void 0 || h2.bad > h2.ok) && now - h2.bad < HEALTH_BAD_MS);
+    return ids.map((id, index) => ({ id, index, tier: modelTier(id), last: struggling(stats[id]) ? 1 : 0 })).sort((a, b) => a.tier - b.tier || a.last - b.last || a.index - b.index).map((m) => m.id);
   }
   async function orderedByHealth(apiKey, ids) {
     const table = await loadHealth();
@@ -5530,7 +5515,7 @@ ${ask}${what}${noteSentence(notesLeft, bonusLeft)}最後に {"t":"end"} を書�
 .ll-head, .ll-line, .ll-note {
   --ll-black: #000;
   --ll-ink: #262626;          /* the translation and every sentence we write */
-  --ll-quiet: #6B6B6B;        /* ad-libs, repeats, captions, counts */
+  --ll-quiet: #6B6B6B;        /* ad-libs, captions, counts */
   --ll-rule: #E5E5E5;         /* the head's track */
   --ll-yellow: #FFFF64;       /* the words you asked about */
   --ll-ja-font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "BIZ UDPGothic", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
@@ -5680,7 +5665,6 @@ html.ll-dark .ll-head, html.ll-dark .ll-line, html.ll-dark .ll-note {
 html.ll-hidden .ll-line, html.ll-hidden .ll-note, html.ll-hidden .ll-preface { display: none !important; }
 .ll-ja { color: inherit !important; }
 .ll-ja, .ll-preface-what, .ll-note-text, .ll-caption, .ll-seam-text { text-wrap: pretty; }
-.ll-line[data-repeat] { color: var(--ll-quiet) !important; }
 .ll-adlib { color: var(--ll-quiet) !important; }
 /* not yet written: reserved, blank (no dots, no bars); the line being written holds the pen */
 .ll-line[data-state="empty"] .ll-ja, .ll-line[data-state="next"] .ll-ja { display: flow-root; height: 26px; }
@@ -5714,7 +5698,6 @@ html.ll-hidden .ll-line, html.ll-hidden .ll-note, html.ll-hidden .ll-preface { d
 }
 /* 44×44 hit area without moving the text. */
 .ll-mark::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
-.ll-line[data-repeat] .ll-mark { color: var(--ll-quiet) !important; }
 .ll-mark[aria-expanded="true"] { background: var(--ll-yellow) !important; color: #000 !important; }
 
 /* the seam: a line across the column where writing stopped, the reason, the next step */
@@ -5791,7 +5774,7 @@ html.ll-hidden .ll-line, html.ll-hidden .ll-note, html.ll-hidden .ll-preface { d
     if (false) window.__ll = app;
     registerMenu("Lyric Lensの設定", () => app.openSettings(null));
     app.start().catch((error) => console.error("[Lyric Lens] failed to start", error));
-    console.info(`[Lyric Lens] v${"3.0.0.202611270203"}`);
+    console.info(`[Lyric Lens] v${"3.0.0.202611301111"}`);
   }
   if (document.body) boot();
   else document.addEventListener("DOMContentLoaded", boot, { once: true });

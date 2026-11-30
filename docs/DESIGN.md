@@ -197,7 +197,7 @@ The seam is a stop line, not a decoration: a black 2 px rule across the column r
 
 **Content contract.** A note is attached to the **first occurrence** of a line. It quotes an exact phrase from that line, has one of the five kinds, a Japanese explanation of at most 2 sentences and about 80 characters, an optional conjecture flag, and an optional `g` (the id of the Genius annotation it drew on). Typical density is no more than one note per 6 lines, and zero is fine. The ceiling is per song, not per request: `max(2, round(unique lines / 6))` from the whole song, minus the notes the record already holds, so a short resume never gets a denser budget. The 2 extra wordplay/ambiguity slots are used once per song.
 
-**Resting state.** A noted line ends with a bold black `※` directly after its Japanese text. There is one mark per line however many notes the line has. Nothing is marked on the English at rest; this is deliberate, to keep the page clean. Exact repeats of a noted line carry the `※` in the quiet grey, and it opens the same note in place.
+**Resting state.** A noted line ends with a bold black `※` directly after its Japanese text. There is one mark per line however many notes the line has. Nothing is marked on the English at rest; this is deliberate, to keep the page clean. Exact repeats of a noted line carry the same black `※`, and it opens the same note in place.
 
 **Hover (desktop, pointer:fine only).** Hovering over `※` paints `ll-phrase-peek` under the English phrase (a black 2 px underline, no yellow), so the eye links the mark to its words. Nothing depends on hover.
 
@@ -236,7 +236,7 @@ The phrase in the lyric, the open `※` and the note's heading (below) are the y
 |---|---|---|---|
 | `black` | `#000` | `#F2F2F2` | the primary action, the status, links, the track's fill, the seam's line, the pen, `※`, focus rings |
 | `ink` | `#262626` | `#E6E6E6` | the translation, the preface, note text, the seam's sentence, a caption that says why (about 15:1 on white) |
-| `quiet` | `#6B6B6B` | `#A3A3A3` | ad-libs, repeats, captions, the count, `〔kind〕`, `参考：Geniusの注釈`, votes, a disabled link (5.3:1 on white) |
+| `quiet` | `#6B6B6B` | `#A3A3A3` | ad-libs, captions, the count, `〔kind〕`, `参考：Geniusの注釈`, votes, a disabled link (5.3:1 on white) |
 | `rule` | `#E5E5E5` | `#3A3A3A` | the head's empty track |
 | `yellow` | `#FFFF64` | `#FFFF64` | only the words the reader asked about (§5); text on it is always `#000` |
 
@@ -251,7 +251,7 @@ The sheet (a shadow root) keeps the same five values as `--paper` `#FFFFFF`, `--
 
 | Element | Desktop | Phone | Weight · colour |
 |---|---|---|---|
-| Japanese line | 16 / 26 | 15 / 24 | 400 · `ink` (`quiet` for repeats and ad-libs) |
+| Japanese line | 16 / 26 | 15 / 24 | 400 · `ink` (`quiet` for ad-libs) |
 | Row status | 15 (settled row: 13) | same | 400 · `black` |
 | Primary action | 15 | same | 700 · `black`, underlined |
 | Link (`停止`, `訳を隠す`, `設定`) | 13 / 20, 44 tall, 18 apart | same | 400 · `black`, underlined |
@@ -295,7 +295,7 @@ The sheet (a shadow root) keeps the same five values as `--paper` `#FFFFFF`, `--
 - **A written line** is `ink`, with no fade and no rise: text is set, it does not appear.
 - **A gap** (a line the model skipped) shows `――` in `quiet`, announced as `この行は未翻訳です`.
 - **A line of sounds** shows `♪` in `quiet`, announced as `声だけの行`: the mark Japanese captions put on music. Its row is set in the Japanese face, because a Latin face (Arial) draws a small, thin note that reads as a stray mark; the whole row rather than the mark, so the row keeps the height of the others. A row that has nothing left once its sounds go, or that only repeats its English line (the prompt leaves nothing but sounds as written), shows the same `♪`, unless the line is Japanese already. So, wherever line nodes are drawn, a line without Japanese says why: `♪` needs none, `――` was skipped, and plain English below the seam is still to come.
-- **A repeat** (an exact normalized repeat) is `quiet` as a whole, with no mark (no `↺`): readable, but a reader who has already read it can skip it. Its `※`, if any, is quiet too. A line that differs by one word is distinct and gets `ink`.
+- **A repeat** (an exact normalized repeat) is drawn in `ink` like any other line (49; it was `quiet` before), with no mark (no `↺`). Its `※`, if any, is black too.
 - **Ad-libs.** When the English line's parentheses are all at its end, the matching trailing `（…）` groups of the translation are set in `quiet`, so the eye lands on the line itself.
 - **The parting** (the opening animation): see Motion.
 - **訳を隠す** hides the line nodes (the seam too), the notes and the preface with `display: none`, so the page reads as plain Genius.
@@ -368,7 +368,7 @@ There is no auto-translate, no note-amount setting, no font-size control (the pa
 
 **Model selection and failure handling.**
 - Candidates come from the model list per tier: Flash 6, Flash-Lite 3, Gemma 1 (so the newest Flash models never crowd out the tiers with their own quotas). One function builds the set for both the request and the pre-send availability check.
-- Order: Flash before Flash-Lite before Gemma; within a tier, models that answered within a week and have not failed since go first (fastest first-text first), unknown ones keep their rank, and models busy or silent in the last half hour go last.
+- Order: Flash before Flash-Lite before Gemma; within a tier, rank order (newest first, so Gemini 4 Hydrogen leads), except that models busy or silent in the last half hour go last (see 49).
 - A model silent for 30 s (first text) is given up on and the next starts at once. After two silent models in a row the call stops (stop reason silent: 「AIから応答がなく…」) instead of waiting out the rest.
 - Flash gets a 20 s budget, from the start of the call, for its first line: each Flash attempt waits for what is left of it (8 to 30 s); with less than 8 s left, or once it is spent, the remaining Flash models are skipped and Flash-Lite continues. A Flash model that has started writing is never cut off. Such a timeout is benched like any silence (5 min) but does not count toward the two-silent-models stop, and the next calls for 10 minutes put Flash-Lite first, Flash after it, until a Flash model answers. Pinned models ignore this.
 - A 200 response in which no line was accepted is a failure (`unusable`) and moves on to the next model.
@@ -503,5 +503,7 @@ Amendments made during implementation:
 46. **Copy review: one fact, one phrase.** Three independent reviews of every visible string (reading surface, sheets and docs, consistency and typography). The spent daily quota reads `今日の無料枠を使い切りました` everywhere, with `{when}から` (the reset is exact; `ごろ` is kept for estimated waits); every retry says `もう一度試せます` (never `どうぞ`, never a fragment); a rejected request is `AIへの依頼が通らず` (not `訳しませんでした`, which reads as a refusal); waits name `訳し終える`, not a bare `終わる` that reads as the song ending; `いま` with a past tense is gone; a note drawn from Genius says `Geniusの注釈を参考にしました` (`より` would read as a quotation); kinds are `〔言葉遊び〕` and `〔元ネタ〕`; votes read `{n}票`; times have no leading zero; the reading surface gets `text-autospace` like the sheet; diagnostics name models as a reader says them and drop sentence-final `。`; the README stops pointing at a button that no longer exists. The translation prompt also lost habits a Japanese editor would fix: meaningful English left as katakana (`ホールドアップ` reads as a stick-up, `シスター` as nuns), nigga locked to one motif (`ダチ` for people the speaker despises), `bitch` aimed at men turned into a woman's word, the placeholder `this shit` as the noun `クソ`, and `〜かしら`/`〜のよ` for a contemporary woman.
 47. **A line of sounds shows `♪`** (after the reader found that 45's empty rows read as a translation error). On a page where every other line has Japanese under it, a line with nothing under it looks skipped, and it looked exactly like the plain English below the seam, which means not yet translated. Its node is now a quiet `♪` in the Japanese face, a labelled image like `――`, announced as `声だけの行` (§2, §6). So is a row that has nothing left once its sounds go, or that only repeats its English line, which is the model leaving a sound the list does not hold (`Grrah`, `Bop`), since the prompt leaves nothing else as written; a Japanese line in an English song still gets no row. The reader chose it from four treatments drawn with the real styles on God's Plan: nothing (45); `♪`; the sound in its own spelling in `quiet`, which says the line twice and puts sounds back into the Japanese row; and `（声）`, which reads as a stage direction and does not fit Skrrt. The prompt and the request are unchanged.
 48. **Copy in standard product wording (2026-11-22).** Every visible string follows the words real Japanese products use, with no hiragana spellings or casual phrasing: the verb is 翻訳する (訳 stays the noun: 日本語訳, 現在の訳), 停止 / 削除 / キャンセル / 再試行 / エクスポート / インポート for the controls, 応答 and リクエスト for what the AI returns and receives, 本日, 混雑, しばらくしてから, 頃. The seam keeps ここで / ここまで / この先は, which inHead() rewrites. 訳を隠す / 訳を表示 stay, since the two labels share one slot and must be the same width. Kinds read 〔引用〕 and 〔二重の意味〕. Entries above quote the copy of their time.
+
+49. **Repeats in ink, and the newest Flash first (2026-11-30).** The reader did not want any line set in grey: a repeat is now drawn like any other line, its `※` black (`data-repeat` stays on the node, unstyled). Ad-lib tails keep `quiet`. Model order no longer promotes the fastest proven model (25): a quick older Flash (gemini-3.5-flash) that once answered stayed ahead of Gemini 4 Hydrogen, which was then never asked. Within a tier the rank decides; only a model that failed in the last half hour moves back.
 
 Each of these came out of many rounds of multi-lens review with adversarial verification, all fixed and covered by the unit tests.

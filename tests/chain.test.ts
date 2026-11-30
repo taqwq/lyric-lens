@@ -322,10 +322,9 @@ describe('generateWithFallback: quota cooldowns', () => {
     await start(gemini()).promise;
     await clearCooldowns();
     generated = [];
-    reply(B, googleError(400, 'INVALID_ARGUMENT', 'bad field')); // B answered last time, so it is still asked first
     reply(A, ok('L1: い\n'));
     const result = await start(gemini()).promise;
-    expect(generated).toEqual([B, A]); // A is no longer skipped
+    expect(generated).toEqual([A]); // A is no longer skipped, and its rank puts it ahead of B again
     expect(result.model).toBe(A);
   });
 
@@ -1174,18 +1173,10 @@ describe('orderByHealth', () => {
     expect(ids).toEqual(ranked);
   });
 
-  it('puts models that answered recently first, fastest first', () => {
-    expect(order({ [FLASH_1]: answered(4_000), [FLASH_2]: answered(900), [FLASH_3]: answered(2_000) }))
-      .toEqual([FLASH_2, FLASH_3, FLASH_1, LITE_1, LITE_2, GEMMA]);
-  });
-
-  it('puts a model that answered ahead of models nothing is known about', () => {
-    expect(order({ [FLASH_3]: answered(5_000) })).toEqual([FLASH_3, FLASH_1, FLASH_2, LITE_1, LITE_2, GEMMA]);
-  });
-
-  it('keeps the rank order between models that are equally fast, and puts one without a time after those with one', () => {
-    expect(order({ [FLASH_2]: answered(1_000), [FLASH_3]: answered(1_000) })).toEqual([FLASH_2, FLASH_3, FLASH_1, LITE_1, LITE_2, GEMMA]);
-    expect(order({ [FLASH_1]: { ok: NOW - MIN }, [FLASH_3]: answered(900) })).toEqual([FLASH_3, FLASH_1, FLASH_2, LITE_1, LITE_2, GEMMA]);
+  it('keeps the rank order however fast or proven the older models are', () => {
+    expect(order({ [FLASH_1]: answered(4_000), [FLASH_2]: answered(900), [FLASH_3]: answered(2_000) })).toEqual(ranked);
+    expect(order({ [FLASH_3]: answered(5_000) })).toEqual(ranked);
+    expect(order({ [FLASH_2]: answered(100), [LITE_2]: answered(10) })).toEqual(ranked);
   });
 
   it('puts a model that was overloaded or silent in the last half hour last in its tier', () => {
@@ -1202,37 +1193,19 @@ describe('orderByHealth', () => {
   it('weighs a failure against the last answer: whichever is newer decides', () => {
     // answered 20 minutes ago, failed 10 minutes ago: last
     expect(order({ [FLASH_1]: { ok: NOW - 20 * MIN, ms: 800, bad: NOW - 10 * MIN } })).toEqual([FLASH_2, FLASH_3, FLASH_1, LITE_1, LITE_2, GEMMA]);
-    // failed 20 minutes ago, answered 10 minutes ago: proven again, first
-    expect(order({ [FLASH_3]: { ok: NOW - 10 * MIN, ms: 800, bad: NOW - 20 * MIN } })).toEqual([FLASH_3, FLASH_1, FLASH_2, LITE_1, LITE_2, GEMMA]);
-    // failed days ago, answered since: proven
-    expect(order({ [FLASH_3]: { ok: NOW - 2 * DAY, ms: 800, bad: NOW - 3 * DAY } })[0]).toBe(FLASH_3);
+    // failed 20 minutes ago, answered 10 minutes ago: back in its rank
+    expect(order({ [FLASH_1]: { ok: NOW - 10 * MIN, ms: 800, bad: NOW - 20 * MIN } })).toEqual(ranked);
   });
 
-  it('puts a model back among the unknown ones when its failure was not recent but is newer than its answer', () => {
-    expect(order({ [FLASH_3]: { ok: NOW - 2 * DAY, ms: 500, bad: NOW - 40 * MIN }, [FLASH_2]: answered(3_000) }))
-      .toEqual([FLASH_2, FLASH_1, FLASH_3, LITE_1, LITE_2, GEMMA]);
-  });
-
-  it('does not trust an answer older than a week', () => {
-    expect(order({ [FLASH_3]: answered(100, 8 * DAY) })).toEqual(ranked);
-    expect(order({ [FLASH_3]: answered(100, 6 * DAY) })[0]).toBe(FLASH_3);
-    // a recent failure still counts against a model whose last answer is old
-    expect(order({ [FLASH_1]: { ok: NOW - 9 * DAY, ms: 100, bad: NOW - MIN } })).toEqual([FLASH_2, FLASH_3, FLASH_1, LITE_1, LITE_2, GEMMA]);
-  });
-
-  it('keeps Flash ahead of Flash-Lite and Gemma however fast the others are', () => {
-    expect(order({ [FLASH_1]: answered(30_000), [LITE_2]: answered(20), [LITE_1]: answered(50), [GEMMA]: answered(10) }))
-      .toEqual([FLASH_1, FLASH_2, FLASH_3, LITE_2, LITE_1, GEMMA]);
-    // even when every Flash model failed a minute ago and a Lite model is proven
+  it('keeps Flash ahead of Flash-Lite and Gemma even when every Flash model just failed', () => {
     expect(order({ [FLASH_1]: { bad: NOW - MIN }, [FLASH_2]: { bad: NOW - MIN }, [FLASH_3]: { bad: NOW - MIN }, [LITE_2]: answered(10) }))
-      .toEqual([FLASH_1, FLASH_2, FLASH_3, LITE_2, LITE_1, GEMMA]);
+      .toEqual([FLASH_1, FLASH_2, FLASH_3, LITE_1, LITE_2, GEMMA]);
   });
 
   it('orders inside the Flash-Lite and Gemma tiers the same way', () => {
     expect(order({ [LITE_1]: { bad: NOW - MIN } })).toEqual([FLASH_1, FLASH_2, FLASH_3, LITE_2, LITE_1, GEMMA]);
-    expect(order({ [LITE_2]: answered(700) })).toEqual([FLASH_1, FLASH_2, FLASH_3, LITE_2, LITE_1, GEMMA]);
+    expect(order({ [LITE_2]: answered(700) })).toEqual(ranked);
     expect(order({ [GEMMA]: { bad: NOW - MIN } })).toEqual(ranked); // already last, still last
-    expect(order({ [GEMMA]: answered(10) })).toEqual(ranked); // never ahead of Lite
   });
 
   it('sorts a list that is not in rank order into its tiers (the built-in fallback list)', () => {
@@ -1454,14 +1427,21 @@ describe('generateWithFallback: model health (fake timers)', () => {
   });
 
   describe('the order of automatically chosen Gemini models', () => {
-    it('tries the faster of two proven models first, and proven models before unknown ones', async () => {
+    it('keeps the rank order however fast an older proven model was', async () => {
       await seedHealth({
         [cooldownKey(A)]: { ok: NOW - MIN, ms: 4_000 },
         [cooldownKey(B)]: { ok: NOW - MIN, ms: 1_500 },
       });
       for (const model of [A, B, C]) reply(model, badField());
       await call();
-      expect(generated).toEqual([B, A, C]);
+      expect(generated).toEqual([A, B, C]);
+
+      generated = [];
+      await clearCooldowns();
+      await seedHealth({ [cooldownKey(B)]: { ok: NOW - MIN, ms: 200 } }); // A never seen, B proven and quick
+      for (const model of [A, B, C]) reply(model, badField());
+      await call();
+      expect(generated).toEqual([A, B, C]);
     });
 
     it('puts a model that failed within half an hour behind the unknown ones, and tries it again later', async () => {
@@ -1477,7 +1457,7 @@ describe('generateWithFallback: model health (fake timers)', () => {
       expect(generated).toEqual([A, B, C]);
     });
 
-    it('learns which model is quick from its own answers', async () => {
+    it('skips a model benched for a refused request, whatever its earlier answers', async () => {
       reply(A, slowly(5_000, ok('L1: あ\n')));
       await call(5_000); // A answers, slowly
       reply(A, badField());
@@ -1488,7 +1468,7 @@ describe('generateWithFallback: model health (fake timers)', () => {
       generated = [];
       reply(B, ok('L1: う\n'));
       await call();
-      expect(generated).toEqual([B]); // B has been quicker
+      expect(generated).toEqual([B]); // A is benched for the refusal, not ordered by speed
     });
 
     it('keeps Flash ahead of Flash-Lite however fast Flash-Lite is', async () => {
@@ -1501,13 +1481,22 @@ describe('generateWithFallback: model health (fake timers)', () => {
       expect(generated).toEqual([A, B, C]);
     });
 
-    it('adapts the built-in list used when the model list cannot be fetched', async () => {
+    it('asks Gemini 4 Hydrogen first from the built-in list, even when an older Flash was quick', async () => {
       listReply = { status: 500, body: 'internal error' };
       await seedHealth({ [cooldownKey('gemini-3.5-flash')]: { ok: NOW - MIN, ms: 800 } });
-      reply('gemini-3.5-flash', ok('L1: え\n'));
+      reply('gemini-4-hydrogen', ok('L1: え\n'));
       const { result } = await call();
-      expect(result?.model).toBe('gemini-3.5-flash');
-      expect(generated).toEqual(['gemini-3.5-flash']);
+      expect(result?.model).toBe('gemini-4-hydrogen');
+      expect(generated).toEqual(['gemini-4-hydrogen']);
+    });
+
+    it('adapts the built-in list used when the model list cannot be fetched', async () => {
+      listReply = { status: 500, body: 'internal error' };
+      await seedHealth({ [cooldownKey('gemini-4-hydrogen')]: { bad: NOW - 5 * MIN } });
+      reply('gemini-3.8-flash', ok('L1: え\n'));
+      const { result } = await call();
+      expect(result?.model).toBe('gemini-3.8-flash');
+      expect(generated).toEqual(['gemini-3.8-flash']);
     });
 
     it('ignores health for a pinned model: it is asked, whatever is known about it', async () => {

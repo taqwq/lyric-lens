@@ -91,8 +91,6 @@ type HealthTable = Record<string, ModelHealth>;
 
 const HEALTH_KEY = 'll3:health';
 const HEALTH_KEEP_MS = 14 * 24 * 60 * 60_000;
-/** A success older than this says little about how fast the model is today. */
-const HEALTH_FRESH_MS = 7 * 24 * 60 * 60_000;
 /** A model that failed this recently (and has not answered since) is probably still struggling. */
 const HEALTH_BAD_MS = 30 * 60_000;
 const HEALTH_ALPHA = 0.5;
@@ -153,30 +151,17 @@ export function selectCandidates(ids: string[]): string[] {
 }
 
 /** Reorders automatically picked Gemini models by what was seen of them. Flash stays ahead of
- *  Flash-Lite, and both ahead of Gemma, whatever the speed. Within each of those tiers (a stable
- *  sort, so ties keep the given rank order): models that answered within a week and have not
- *  failed since go first, fastest first; models never seen (or seen too long ago) keep their
- *  rank order after them; models that were overloaded or silent in the last half hour, and
- *  have not answered since, go last. `stats` is keyed like `ids`. */
+ *  Flash-Lite, and both ahead of Gemma. Within each tier the rank order (newest first, so
+ *  Gemini 4 Hydrogen leads the Flash tier) decides; speed never moves a model ahead of a newer
+ *  one, since an older model that once answered fast would otherwise keep the newest from ever
+ *  being tried. Only a model that was overloaded or silent in the last half hour, and has not
+ *  answered since, goes last in its tier. `stats` is keyed like `ids`. */
 export function orderByHealth(ids: string[], stats: Record<string, ModelHealth | undefined>, now = Date.now()): string[] {
-  const bucket = (h: ModelHealth | undefined) => {
-    if (!h) return 1;
-    const failedSince = h.bad !== undefined && (h.ok === undefined || h.bad > h.ok);
-    if (h.ok !== undefined && now - h.ok < HEALTH_FRESH_MS && !failedSince) return 0;
-    if (failedSince && now - h.bad! < HEALTH_BAD_MS) return 2;
-    return 1;
-  };
+  const struggling = (h: ModelHealth | undefined) =>
+    Boolean(h && h.bad !== undefined && (h.ok === undefined || h.bad > h.ok) && now - h.bad < HEALTH_BAD_MS);
   return ids
-    .map((id, index) => {
-      const h = stats[id];
-      return { id, index, tier: modelTier(id), bucket: bucket(h), ms: Number.isFinite(h?.ms) ? h!.ms! : Infinity };
-    })
-    .sort((a, b) => {
-      if (a.tier !== b.tier) return a.tier - b.tier;
-      if (a.bucket !== b.bucket) return a.bucket - b.bucket;
-      if (a.bucket === 0 && a.ms !== b.ms) return a.ms < b.ms ? -1 : 1;
-      return a.index - b.index;
-    })
+    .map((id, index) => ({ id, index, tier: modelTier(id), last: struggling(stats[id]) ? 1 : 0 }))
+    .sort((a, b) => a.tier - b.tier || a.last - b.last || a.index - b.index)
     .map((m) => m.id);
 }
 
