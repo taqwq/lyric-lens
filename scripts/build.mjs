@@ -22,6 +22,13 @@ const stamp = () => {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}`;
 };
 
+// esbuild puts "use strict" at the very top of the file. Userscripts for Safari runs a script as
+// the body of Function("{GM,GM_info,GM_xmlhttpRequest}", code), and a function with a destructured
+// parameter may not start with "use strict", so the whole script fails silently there. Moving the
+// directive to the first line inside the IIFE keeps the same strict scope and runs everywhere.
+const strictInsideIife = (code) =>
+  code.replace(/^"use strict";\n\(\(\) => \{\n/m, '(() => {\n  "use strict";\n');
+
 const header = [
   '// ==UserScript==',
   '// @name         Lyric Lens for Genius',
@@ -77,10 +84,11 @@ if (watch) {
   console.log('watching…');
 } else {
   if (dev) {
-    await esbuild.build(options);
+    const result = await esbuild.build({ ...options, write: false });
+    writeFileSync(options.outfile, strictInsideIife(result.outputFiles[0].text));
   } else {
     const result = await esbuild.build({ ...options, write: false });
-    const built = result.outputFiles[0].text;
+    const built = strictInsideIife(result.outputFiles[0].text);
     const outfile = options.outfile;
     const old = existsSync(outfile) ? readFileSync(outfile, 'utf8') : '';
     const oldVersion = old.match(/^\/\/ @version\s+(\S+)/m)?.[1];
