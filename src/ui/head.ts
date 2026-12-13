@@ -1,5 +1,5 @@
 /*
- * The head (docs/design-plan-v4.md): one ruled row (icon, the primary action or the status,
+ * The head (docs/DESIGN.md §2): one ruled row (icon, the primary action or the status,
  * the count, the links, a hairline progress bar), quiet captions under it, then the preface.
  * It sits at the top of the first lyrics block, after Genius' own lyrics header. The links
  * never move: each owns a slot in every state (see SLOTS).
