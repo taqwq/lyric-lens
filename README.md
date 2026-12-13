@@ -39,7 +39,7 @@ AI の API に歌詞を投げて結果を貼るだけでは、無料枠の制限
 ## インストール
 
 1. ユーザースクリプトマネージャーをインストールします。PC では Tampermonkey または Violentmonkey、Android では Firefox と Tampermonkey、iPhone では Safari 拡張機能の「Userscripts」を使います。
-2. [lyric-lens.user.js](https://github.com/taqwq/Lyric_lens/raw/master/dist/lyric-lens.user.js) を開いてインストールします。
+2. [lyric-lens.user.js](https://github.com/taqwq/lyric-lens/raw/master/dist/lyric-lens.user.js) を開いてインストールします。
 3. Genius の歌詞ページで「日本語に翻訳」を押すと、API キーの入力欄が表示されます。[Google AI Studio](https://aistudio.google.com/app/apikey) で無料のキーを作成して貼り付け、「保存してこの曲を翻訳」を押すと翻訳が始まります。
 
 ## 無料枠について

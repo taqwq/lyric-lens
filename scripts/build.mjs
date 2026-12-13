@@ -15,7 +15,7 @@ const connect = ['generativelanguage.googleapis.com', 'api.anthropic.com'];
 // whose code differs from the committed one gets a newer version: package.json's, plus the
 // build time. A build that changes nothing keeps the file (and its version) as it is.
 const VERSION_MARK = '0.0.0-lyric-lens-version';
-const RAW = 'https://raw.githubusercontent.com/taqwq/Lyric_lens/master/dist';
+const RAW = 'https://raw.githubusercontent.com/taqwq/lyric-lens/master/dist';
 const stamp = () => {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
